@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CINEMATIC WORLDS — Higsfield × Claude · WebGL Video Texture</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,900;1,500&family=Inter:wght@300;400;500&family=Noto+Serif+KR:wght@300;500&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased}
+body{background:#07070a;color:#f2ede4;overflow-x:hidden;font-family:'Inter',sans-serif}
+#gl{position:fixed;inset:0;z-index:0;width:100vw;height:100vh;display:block}
+
+/* 시네마틱 레터박스 + 비네트 (이미지 없음) */
+#cine{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(0,0,0,.55) 0%,transparent 16%,transparent 84%,rgba(0,0,0,.6) 100%)}
+
+#content{position:relative;z-index:2}
+
+.eyebrow{font-family:'Inter';font-weight:500;font-size:11px;
+  letter-spacing:.42em;text-transform:uppercase;opacity:.78}
+.display{font-family:'Playfair Display';font-weight:900;line-height:.92;
+  letter-spacing:-.01em;text-shadow:0 4px 40px rgba(0,0,0,.5)}
+.kr{font-family:'Noto Serif KR';font-weight:300}
+
+/* HERO */
+.hero{min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:0 6vw}
+.hero .eyebrow{margin-bottom:30px}
+.hero .display{font-size:clamp(48px,11vw,150px)}
+.hero .sub{font-family:'Noto Serif KR';font-weight:300;
+  font-size:clamp(15px,1.9vw,21px);letter-spacing:.05em;margin-top:26px;
+  opacity:.82;line-height:1.8}
+.scroll-cue{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);
+  font-size:10px;letter-spacing:.4em;text-transform:uppercase;opacity:.5;
+  animation:cue 2.4s ease-in-out infinite}
+@keyframes cue{0%,100%{transform:translateX(-50%) translateY(0);opacity:.3}
+  50%{transform:translateX(-50%) translateY(8px);opacity:.75}}
+
+/* SCENE 섹션 */
+.scene{min-height:100vh;display:flex;align-items:flex-end;
+  padding:0 8vw 16vh;position:relative}
+.scene:nth-of-type(even){justify-content:flex-end;text-align:right}
+.scene-inner{max-width:620px}
+.scene .num{font-family:'Playfair Display';font-style:italic;font-weight:500;
+  font-size:clamp(40px,8vw,110px);opacity:.45;line-height:.8;display:block;margin-bottom:8px}
+.scene .display{font-size:clamp(44px,10vw,140px)}
+.scene .scene-kr{font-family:'Noto Serif KR';font-weight:500;
+  font-size:clamp(16px,2.2vw,26px);letter-spacing:.3em;margin:14px 0 22px;opacity:.85}
+.scene .cap{font-family:'Inter';font-weight:300;font-size:clamp(14px,1.4vw,17px);
+  line-height:1.85;max-width:42ch;opacity:.85}
+.scene:nth-of-type(even) .cap{margin-left:auto}
+
+/* OUTRO */
+.outro{min-height:100vh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:0 6vw;gap:26px}
+.outro .display{font-size:clamp(30px,6vw,76px);font-style:italic;font-weight:500}
+.outro .credit{font-size:11px;letter-spacing:.4em;text-transform:uppercase;opacity:.6;line-height:2.2}
+
+/* 고정 UI */
+#topbar{position:fixed;top:24px;left:0;right:0;z-index:6;
+  display:flex;justify-content:space-between;padding:0 40px;
+  mix-blend-mode:difference;pointer-events:none}
+.tb{font-size:10px;letter-spacing:.34em;text-transform:uppercase;color:#fff;opacity:.75}
+#progress{position:fixed;left:0;top:0;height:2px;z-index:7;width:0%;
+  background:#fff;mix-blend-mode:difference}
+
+/* 데모 모드 배지 */
+#demo-badge{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+  z-index:8;font-size:9px;letter-spacing:.28em;text-transform:uppercase;
+  color:rgba(255,220,150,.7);border:1px solid rgba(255,220,150,.25);
+  padding:7px 14px;border-radius:2px;background:rgba(0,0,0,.35);
+  backdrop-filter:blur(6px);transition:opacity .6s;text-align:center;line-height:1.6}
+
+/* 로더 */
+#ldr{position:fixed;inset:0;z-index:100;background:#07070a;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+  transition:opacity 1.4s ease}
+.ldr-h{font-family:'Playfair Display';font-weight:900;
+  font-size:clamp(30px,6vw,64px);color:#f2ede4;letter-spacing:-.01em}
+.ldr-bar{width:200px;height:1px;background:rgba(242,237,228,.12)}
+.ldr-fill{height:100%;width:0;background:rgba(242,237,228,.5)}
+.ldr-sub{font-size:9px;letter-spacing:.5em;color:rgba(242,237,228,.35);text-transform:uppercase}
+</style>
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+<div id="cine"></div>
+
+<div id="ldr">
+  <div class="ldr-h">Cinematic Worlds</div>
+  <div class="ldr-bar"><div class="ldr-fill" id="ldr-fill"></div></div>
+  <div class="ldr-sub">Loading Video Textures</div>
+</div>
+
+<div id="topbar"><div class="tb">Higsfield × Claude</div><div class="tb" id="tb-scene">00 / 04</div></div>
+<div id="progress"></div>
+<div id="demo-badge">Demo Mode · 절차적 폴백 렌더링<br>CONFIG에 Higsfield MP4 URL을 붙여넣으세요</div>
+
+<main id="content">
+  <section class="hero" data-scene="0">
+    <div class="eyebrow">WebGL Video Texture · Scroll-Triggered</div>
+    <h1 class="display">CINEMATIC<br>WORLDS</h1>
+    <p class="sub kr">AI가 세계를 만들고,<br>코드가 그 흐름을 엮는다.</p>
+    <div class="scroll-cue">scroll</div>
+  </section>
+
+  <section class="scene" data-scene="1">
+    <div class="scene-inner">
+      <span class="num">01</span>
+      <div class="eyebrow">Scene One · Triggered at 25%</div>
+      <h2 class="display">Dunes</h2>
+      <div class="scene-kr">사막</div>
+      <p class="cap">바람이 모래의 결을 다시 쓴다. Higsfield가 생성한 사막의 황혼이 WebGL 평면 위에서 흐르고, 입자 먼지가 화면을 가로질러 천천히 떠오른다.</p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="2">
+    <div class="scene-inner">
+      <span class="num">02</span>
+      <div class="eyebrow">Scene Two · Triggered at 50%</div>
+      <h2 class="display">Tides</h2>
+      <div class="scene-kr">조류</div>
+      <p class="cap">수면은 빛을 잘게 부순다. 스크롤이 50%에 닿는 순간 IntersectionObserver가 이 장면의 재생을 시작한다.</p>
+    </div>
+  </section>
+
+  <section class="scene" data-scene="3">
+    <div class="scene-inner">
+      <span class="num">03</span>
+      <div class="eyebrow">Scene Three · Triggered at 75%</div>
+      <h2 class="display">Drift</h2>
+      <div class="scene-kr">표류</div>
+      <p class="cap">오로라가 지평선 위를 떠다닌다. 마지막 장면이 입자 먼지의 stagger와 함께 페이드 인된다.</p>
+    </div>
+  </section>
+
+  <section class="outro" data-scene="4">
+    <h2 class="display">하나는 아트를, 하나는 코드를.</h2>
+    <p class="kr" style="font-size:clamp(15px,1.9vw,21px);opacity:.82;line-height:1.8;max-width:32ch">
+      Higsfield는 비주얼 전부를,<br>Claude는 Three.js 전부를. 도구 사이 0% 중복.</p>
+    <div class="credit">Higsfield · Visuals<br>Claude · WebGL Code</div>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.11.4/gsap.min.js"></script>
+<script>
+/* ════════════════════════════════════════════════════
+   ⚙️  CONFIG — 여기에 Higsfield MP4 URL을 붙여넣으세요
+   url을 비워두면 절차적 시네마틱 폴백이 렌더링됩니다.
+   (Higsfield에서 MP4 다운로드 → 호스팅 → CORS 허용 URL 붙여넣기)
+   ════════════════════════════════════════════════════ */
+const CONFIG = {
+  heroVideo: "",  /* ← 히어로 배경용 Higsfield MP4 (autoplay muted loop) */
+  scenes: [
+    /* 0: HERO */ { url:"", mood:0xd9a066, seed:0.5 },
+    /* 1: DUNES */{ url:"", mood:0xe0863c, seed:1.7 },
+    /* 2: TIDES */{ url:"", mood:0x2a8c9a, seed:3.2 },
+    /* 3: DRIFT */{ url:"", mood:0x6a4c93, seed:5.1 },
+    /* 4: OUTRO */{ url:"", mood:0x16161f, seed:7.0 },
+  ]
+};
+
+/* ════════════════════════════════════════════════════
+   THREE.JS SETUP — 퍼스펙티브 (비디오 평면 + 먼지)
+   ════════════════════════════════════════════════════ */
+const canvas=document.getElementById('gl');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.1;
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,100);
+camera.position.set(0,0,0);
+
+/* ── 비디오 / 폴백 텍스처 준비 ── */
+const placeholder=new THREE.DataTexture(new Uint8Array([10,10,14,255]),1,1,THREE.RGBAFormat);
+placeholder.needsUpdate=true;
+
+let anyVideo=false;
+const scenes=CONFIG.scenes.map((s,i)=>{
+  const obj={mood:new THREE.Color(s.mood),seed:s.seed,texture:placeholder,useVid:0,video:null,aspect:16/9};
+  if(s.url){
+    const v=document.createElement('video');
+    v.src=s.url; v.crossOrigin='anonymous';
+    v.loop=true; v.muted=true; v.playsInline=true; v.preload='auto';
+    v.addEventListener('loadeddata',()=>{
+      obj.texture=new THREE.VideoTexture(v);
+      obj.texture.minFilter=THREE.LinearFilter;
+      obj.useVid=1; anyVideo=true;
+      if(i===0||CONFIG.heroVideo) v.play().catch(()=>{});
+    });
+    v.addEventListener('error',()=>{ obj.useVid=0; }); /* 실패 시 폴백 유지 */
+    obj.video=v;
+  }
+  return obj;
+});
+
+/* 히어로 전용 배경 비디오 (autoplay muted loop) */
+let heroVid=null;
+if(CONFIG.heroVideo){
+  heroVid=document.createElement('video');
+  heroVid.src=CONFIG.heroVideo; heroVid.crossOrigin='anonymous';
+  heroVid.loop=true; heroVid.muted=true; heroVid.playsInline=true; heroVid.autoplay=true;
+  heroVid.addEventListener('loadeddata',()=>{
+    scenes[0].texture=new THREE.VideoTexture(heroVid);
+    scenes[0].texture.minFilter=THREE.LinearFilter;
+    scenes[0].useVid=1; anyVideo=true;
+    heroVid.play().catch(()=>{});
+  });
+}
+
+/* ── 비디오 평면 셰이더 (시네마틱 씬 + 절차적 폴백 + 크로스페이드) ── */
+const planeFrag=`
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uTexA, uTexB;
+  uniform float uUseVidA, uUseVidB;
+  uniform vec3  uMoodA, uMoodB;
+  uniform float uSeedA, uSeedB;
+  uniform float uMix;
+  uniform float uTime;
+  uniform float uScreenAspect;
+
+  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float noise(vec2 p){
+    vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),
+               mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x),u.y);
+  }
+  float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(1.3,7.1);a*=.5;}return v;}
+
+  /* 비디오 cover-fit */
+  vec2 cover(vec2 uv,float ta,float sa){
+    vec2 o=uv;
+    if(sa>ta) o.y=(uv.y-.5)*(ta/sa)+.5;
+    else      o.x=(uv.x-.5)*(sa/ta)+.5;
+    return o;
+  }
+
+  /* 절차적 시네마틱 비스타 (Higsfield 폴백) */
+  vec3 cinematic(vec2 uv, vec3 mood, float seed){
+    float t=uTime*0.03;
+    /* 하늘 그라디언트 */
+    vec3 top=mood*0.45, bot=mood*1.5+vec3(.08);
+    vec3 sky=mix(bot,top,pow(uv.y,0.8));
+    /* 태양/광원 */
+    vec2 sun=vec2(0.5+sin(seed*2.0)*0.32, 0.52+cos(seed)*0.13);
+    float sd=length((uv-sun)*vec2(1.0,1.4));
+    sky+=mood*2.0*exp(-sd*4.0);
+    sky+=vec3(1.0,0.92,0.74)*exp(-sd*24.0)*0.9;
+    /* 대기 헤이즈 */
+    float haze=fbm(vec2(uv.x*2.4+t,uv.y*3.0+seed));
+    sky=mix(sky,sky*1.18+vec3(.05),haze*0.35*smoothstep(0.25,0.9,uv.y));
+    vec3 col=sky;
+    /* 능선 레이어 (원경 → 근경, 패럴랙스) */
+    for(int L=0;L<3;L++){
+      float fl=float(L);
+      float sc=2.0+fl*2.4;
+      float h=0.30-fl*0.075+fbm(vec2(uv.x*sc+seed*3.0+fl*9.0+t*(0.4+fl*0.5),fl))*0.11;
+      float ridge=smoothstep(h+0.004,h-0.004,uv.y);
+      col=mix(col,mood*(0.20-fl*0.055),ridge);
+    }
+    return col;
+  }
+
+  vec3 sceneCol(sampler2D tex,float useVid,vec3 mood,float seed){
+    if(useVid>0.5){
+      vec2 uv=cover(vUv,16.0/9.0,uScreenAspect);
+      return texture2D(tex,uv).rgb;
+    }
+    return cinematic(vUv,mood,seed);
+  }
+
+  void main(){
+    vec3 a=sceneCol(uTexA,uUseVidA,uMoodA,uSeedA);
+    vec3 b=sceneCol(uTexB,uUseVidB,uMoodB,uSeedB);
+    vec3 col=mix(a,b,uMix);
+    /* 시네마틱 그레이드 */
+    col=pow(col,vec3(0.95));
+    vec2 vc=vUv-.5; col*=1.0-dot(vc,vc)*0.5;
+    float g=hash(vUv*900.0+uTime)*0.03-0.015;
+    col+=g;
+    gl_FragColor=vec4(col,1.0);
+  }
+`;
+const planeMat=new THREE.ShaderMaterial({
+  uniforms:{
+    uTexA:{value:placeholder},uTexB:{value:placeholder},
+    uUseVidA:{value:0},uUseVidB:{value:0},
+    uMoodA:{value:scenes[0].mood.clone()},uMoodB:{value:scenes[1].mood.clone()},
+    uSeedA:{value:scenes[0].seed},uSeedB:{value:scenes[1].seed},
+    uMix:{value:0},uTime:{value:0},uScreenAspect:{value:innerWidth/innerHeight}
+  },
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:planeFrag
+});
+const plane=new THREE.Mesh(new THREE.PlaneGeometry(1,1),planeMat);
+scene.add(plane);
+
+function fitPlane(){
+  const d=10;
+  const h=2*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)*d;
+  plane.scale.set(h*camera.aspect,h,1);
+  plane.position.z=-d;
+}
+fitPlane();
+
+/* ── 입자 먼지 시스템 (GSAP stagger 페이드 인) ── */
+const DUST=420;
+const dGeo=new THREE.BufferGeometry();
+const dPos=new Float32Array(DUST*3),dDelay=new Float32Array(DUST),dSize=new Float32Array(DUST);
+for(let i=0;i<DUST;i++){
+  dPos[i*3]=(Math.random()-.5)*18;
+  dPos[i*3+1]=(Math.random()-.5)*11;
+  dPos[i*3+2]=-3-Math.random()*6;
+  dDelay[i]=Math.random();
+  dSize[i]=0.5+Math.random()*1.8;
+}
+dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));
+dGeo.setAttribute('aDelay',new THREE.BufferAttribute(dDelay,1));
+dGeo.setAttribute('aSize',new THREE.BufferAttribute(dSize,1));
+const dustMat=new THREE.ShaderMaterial({
+  uniforms:{uReveal:{value:0},uTime:{value:0},uTint:{value:new THREE.Color(0xfff0d8)}},
+  vertexShader:`
+    attribute float aDelay; attribute float aSize;
+    uniform float uReveal; uniform float uTime;
+    varying float vA;
+    void main(){
+      vec3 p=position;
+      p.y+=sin(uTime*0.3+aDelay*6.28)*0.18;
+      p.x+=cos(uTime*0.22+aDelay*6.28)*0.18;
+      vA=smoothstep(aDelay,aDelay+0.3,uReveal);
+      vec4 mv=modelViewMatrix*vec4(p,1.0);
+      gl_Position=projectionMatrix*mv;
+      gl_PointSize=aSize*(300.0/(-mv.z));
+    }`,
+  fragmentShader:`
+    uniform vec3 uTint; varying float vA;
+    void main(){
+      float d=length(gl_PointCoord-0.5);
+      float a=smoothstep(0.5,0.0,d)*vA*0.45;
+      if(a<0.01) discard;
+      gl_FragColor=vec4(uTint,a);
+    }`,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+});
+const dust=new THREE.Points(dGeo,dustMat);
+dust.frustumCulled=false;
+scene.add(dust);
+
+/* ════════════════════════════════════════════════════
+   IntersectionObserver — 스크롤 25/50/75% 트리거
+   각 비디오 재생 + 먼지 stagger 페이드인
+   ════════════════════════════════════════════════════ */
+let activeScene=0;
+function triggerScene(idx){
+  if(idx===activeScene) return;
+  activeScene=idx;
+  /* 해당 씬 비디오 재생 */
+  scenes.forEach((s,i)=>{
+    if(s.video){
+      if(Math.abs(i-idx)<=1) s.video.play().catch(()=>{});
+      else s.video.pause();
+    }
+  });
+  /* 먼지 stagger 리트리거 */
+  dustMat.uniforms.uReveal.value=0;
+  gsap.to(dustMat.uniforms.uReveal,{value:1,duration:2.4,ease:'power2.out'});
+  /* 먼지 색조를 씬 무드로 */
+  const tint=scenes[idx].mood.clone().lerp(new THREE.Color(0xffffff),0.55);
+  gsap.to(dustMat.uniforms.uTint.value,{r:tint.r,g:tint.g,b:tint.b,duration:1.5});
+  /* UI */
+  document.getElementById('tb-scene').textContent='0'+idx+' / 04';
+}
+
+const io=new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{
+    /* 25% 이상 보이면 해당 씬 트리거 (25/50/75% 임계값) */
+    if(e.isIntersecting && e.intersectionRatio>=0.25){
+      triggerScene(+e.target.dataset.scene);
+    }
+  });
+},{threshold:[0,0.25,0.5,0.75,1.0]});
+document.querySelectorAll('[data-scene]').forEach(s=>io.observe(s));
+
+/* ════════════════════════════════════════════════════
+   스크롤 → 씬 크로스페이드 + GSAP 텍스트 진입
+   ════════════════════════════════════════════════════ */
+function scenePos(){
+  return Math.min(scenes.length-1, Math.max(0, window.scrollY/innerHeight));
+}
+function updateBlend(){
+  const pos=scenePos();
+  const i=Math.min(scenes.length-2,Math.floor(pos));
+  const j=Math.min(scenes.length-1,i+1);
+  const f=pos-i;
+  const A=scenes[i],B=scenes[j];
+  planeMat.uniforms.uTexA.value=A.texture; planeMat.uniforms.uUseVidA.value=A.useVid;
+  planeMat.uniforms.uMoodA.value.copy(A.mood); planeMat.uniforms.uSeedA.value=A.seed;
+  planeMat.uniforms.uTexB.value=B.texture; planeMat.uniforms.uUseVidB.value=B.useVid;
+  planeMat.uniforms.uMoodB.value.copy(B.mood); planeMat.uniforms.uSeedB.value=B.seed;
+  planeMat.uniforms.uMix.value=f;
+  const total=document.documentElement.scrollHeight-innerHeight;
+  document.getElementById('progress').style.width=(total>0?window.scrollY/total*100:0)+'%';
+}
+
+/* GSAP 텍스트 시네마틱 진입 */
+document.querySelectorAll('.scene-inner,.hero .display,.hero .sub,.hero .eyebrow,.outro>*').forEach(el=>{
+  gsap.set(el,{y:40,opacity:0});
+});
+const textIO=new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      gsap.to(e.target,{y:0,opacity:1,duration:1.2,ease:'power3.out'});
+      textIO.unobserve(e.target);
+    }
+  });
+},{threshold:0.3});
+document.querySelectorAll('.scene-inner,.hero .display,.hero .sub,.hero .eyebrow,.outro>*').forEach(el=>textIO.observe(el));
+
+addEventListener('scroll',updateBlend,{passive:true});
+
+/* ════════════════════════════════════════════════════
+   리사이즈
+   ════════════════════════════════════════════════════ */
+addEventListener('resize',()=>{
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  planeMat.uniforms.uScreenAspect.value=camera.aspect;
+  fitPlane();
+});
+
+/* ════════════════════════════════════════════════════
+   렌더 루프
+   ════════════════════════════════════════════════════ */
+const t0=performance.now();
+function tick(){
+  requestAnimationFrame(tick);
+  const t=(performance.now()-t0)*.001;
+  planeMat.uniforms.uTime.value=t;
+  dustMat.uniforms.uTime.value=t;
+  renderer.render(scene,camera);
+}
+
+/* ── 초기화 ── */
+updateBlend();
+triggerScene(0);
+/* 히어로 먼지 즉시 등장 */
+gsap.to(dustMat.uniforms.uReveal,{value:1,duration:2.2,ease:'power2.out'});
+
+/* 데모 배지: 비디오가 하나라도 로드되면 숨김 */
+setTimeout(()=>{
+  if(anyVideo) document.getElementById('demo-badge').style.opacity='0';
+},3000);
+
+/* 로더 */
+const lf=document.getElementById('ldr-fill');let lp=0;
+const li=setInterval(()=>{
+  lp=Math.min(100,lp+2.2+Math.random()*2.5);
+  lf.style.width=lp+'%';
+  if(lp>=100){
+    clearInterval(li);
+    const ldr=document.getElementById('ldr');
+    setTimeout(()=>{ldr.style.opacity='0';setTimeout(()=>ldr.remove(),1400);},300);
+    tick();
+  }
+},35);
+</script>
+</body>
+</html>
